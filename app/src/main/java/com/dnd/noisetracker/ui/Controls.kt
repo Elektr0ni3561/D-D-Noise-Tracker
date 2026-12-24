@@ -1,0 +1,97 @@
+package com.dnd.noisetracker.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.dnd.noisetracker.R
+import com.dnd.noisetracker.domain.AppSettings
+import com.dnd.noisetracker.domain.ScoringMode
+import kotlin.math.roundToInt
+
+@Composable
+fun Toggle(label: Int, checked: Boolean, set: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = set)
+        .heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(label), Modifier.weight(1f))
+        Switch(checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+fun NumberDialog(label: String, initial: Int, range: IntRange, close: () -> Unit, set: (Int) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(initial.toString()) }
+    val value = text.toIntOrNull()?.takeIf { it in range }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(label) },
+        text = {
+            OutlinedTextField(text, {
+                if (it.length <= 3 && it.all(Char::isDigit)) text = it
+            }, singleLine = true, isError = value == null,
+                label = { Text(stringResource(R.string.range, range.first, range.last)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        },
+        confirmButton = {
+            TextButton(onClick = { value?.let(set); close() }, enabled = value != null) {
+                Text(stringResource(R.string.apply))
+            }
+        },
+        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } }
+    )
+}
+
+@Composable
+private fun NumberControl(id: Int, value: Int, range: IntRange, set: (Int) -> Unit) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    val label = stringResource(id)
+    val description = stringResource(R.string.edit, label, draft.roundToInt())
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        OutlinedButton({ editing = true }, Modifier.semantics { contentDescription = description }) {
+            Text(draft.roundToInt().toString())
+        }
+    }
+    Slider(draft, { draft = it }, Modifier.semantics { contentDescription = label },
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        onValueChangeFinished = { set(draft.roundToInt()) })
+    if (editing) NumberDialog(label, value, range, { editing = false }, set)
+}
+
+@Composable
+fun SettingsControls(settings: AppSettings, update: (AppSettings) -> Unit) {
+    Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.primary)
+    NumberControl(R.string.threshold, settings.threshold, 0..100) { update(settings.copy(threshold = it)) }
+    NumberControl(R.string.seconds, settings.seconds, 1..60) { update(settings.copy(seconds = it)) }
+    NumberControl(R.string.goal, settings.goal, 1..100) { update(settings.copy(goal = it)) }
+    Text(stringResource(R.string.mode), color = MaterialTheme.colorScheme.primary)
+    ScoringMode.entries.forEach { mode ->
+        val selected = mode == settings.mode
+        Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
+            update(settings.copy(mode = mode))
+        }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected, null)
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(if (mode == ScoringMode.BURSTS) R.string.bursts else R.string.continuous))
+        }
+    }
+    if (settings.mode == ScoringMode.BURSTS && settings.threshold == 0)
+        Text(stringResource(R.string.zero_burst), color = MaterialTheme.colorScheme.error)
+    HorizontalDivider()
+    Toggle(R.string.vibration, settings.vibration) { update(settings.copy(vibration = it)) }
+    Toggle(R.string.sound, settings.sound) { update(settings.copy(sound = it)) }
+    Toggle(R.string.awake, settings.keepAwake) { update(settings.copy(keepAwake = it)) }
+}
