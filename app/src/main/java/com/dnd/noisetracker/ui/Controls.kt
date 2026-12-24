@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.dnd.noisetracker.R
 import com.dnd.noisetracker.domain.AppSettings
 import com.dnd.noisetracker.domain.ScoringMode
+import com.dnd.noisetracker.domain.Palette
 import kotlin.math.roundToInt
 
 @Composable
@@ -71,9 +72,8 @@ private fun NumberControl(id: Int, value: Int, range: IntRange, set: (Int) -> Un
 }
 
 @Composable
-fun SettingsControls(settings: AppSettings, update: (AppSettings) -> Unit) {
-    Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge,
-        color = MaterialTheme.colorScheme.primary)
+fun SettingsControls(ui: UiState, preview: () -> Unit, update: (AppSettings) -> Unit) {
+    val settings = ui.settings
     NumberControl(R.string.threshold, settings.threshold, 0..100) { update(settings.copy(threshold = it)) }
     NumberControl(R.string.seconds, settings.seconds, 1..60) { update(settings.copy(seconds = it)) }
     NumberControl(R.string.goal, settings.goal, 1..100) { update(settings.copy(goal = it)) }
@@ -91,7 +91,28 @@ fun SettingsControls(settings: AppSettings, update: (AppSettings) -> Unit) {
     if (settings.mode == ScoringMode.BURSTS && settings.threshold == 0)
         Text(stringResource(R.string.zero_burst), color = MaterialTheme.colorScheme.error)
     HorizontalDivider()
+    Toggle(R.string.hold_pause, settings.holdPause) { update(settings.copy(holdPause = it)) }
     Toggle(R.string.vibration, settings.vibration) { update(settings.copy(vibration = it)) }
     Toggle(R.string.sound, settings.sound) { update(settings.copy(sound = it)) }
+    if (ui.active) Text(stringResource(R.string.preview_pause), style = MaterialTheme.typography.bodySmall)
+    else TextButton(preview) { Text(stringResource(R.string.preview)) }
+    if (ui.error == R.string.sound_error)
+        Text(stringResource(R.string.sound_error), color = MaterialTheme.colorScheme.error)
     Toggle(R.string.awake, settings.keepAwake) { update(settings.copy(keepAwake = it)) }
+    HorizontalDivider()
+    Text(stringResource(R.string.palette), color = MaterialTheme.colorScheme.primary)
+    Palette.entries.forEach { palette ->
+        val selected = palette == settings.palette
+        Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
+            update(settings.copy(palette = palette))
+        }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected, null)
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(when (palette) {
+                Palette.GOLD -> R.string.gold
+                Palette.ICE -> R.string.ice
+                Palette.AMETHYST -> R.string.amethyst
+            }), color = palette.accent())
+        }
+    }
 }

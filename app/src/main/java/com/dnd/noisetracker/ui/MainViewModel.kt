@@ -2,6 +2,8 @@ package com.dnd.noisetracker.ui
 
 import android.app.Application
 import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -25,6 +27,7 @@ data class UiState(
     val level: Int = 0,
     val simulation: Boolean = false,
     val simulatedLevel: Int = 40,
+    val holding: Boolean = false,
     val calibrationMs: Long? = null,
     val suggestion: Int? = null,
     val error: Int? = null
@@ -43,6 +46,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         get() = mutable.value
         set(value) { mutable.value = value }
     private var input: Job? = null
+    private var alert: Ringtone? = null
+    private var stopAlertJob: Job? = null
     private var visible = false
     private var resumeAfterRotation = false
     private val samples = mutableListOf<Int>()
@@ -76,12 +81,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun hide(rotating: Boolean) {
         visible = false
+        stopAlert()
         resumeAfterRotation = rotating && engine.phase == Phase.RUNNING
         pause()
     }
 
     fun begin(calibrate: Boolean) {
         if (!visible || !ui.ready || engine.phase == Phase.EVENT) return
+        stopAlert()
         pause()
         ui = ui.copy(error = null, suggestion = null)
         if (calibrate) {
@@ -130,7 +137,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         input = null
         calibrationStart = null
         samples.clear()
-        ui = ui.copy(level = 0, calibrationMs = null)
+        ui = ui.copy(level = 0, calibrationMs = null, holding = false)
+    }
+
+    fun hold() {
+        if (engine.phase != Phase.RUNNING || !ui.settings.holdPause) return
+        pause()
+        ui = ui.copy(holding = true)
+    }
+
+    fun releaseHold(resume: Boolean) {
+        if (!ui.holding) return
+        ui = ui.copy(holding = false)
+        if (resume && visible && engine.phase == Phase.PAUSED) begin(false)
     }
 
     fun pause() {
@@ -140,6 +159,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun reset() {
+        stopAlert()
         stopInput()
         engine.reset()
         ui = ui.copy(error = null, suggestion = null)
@@ -177,6 +197,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun publish(level: Int = ui.level) {
         val event = engine.phase == Phase.EVENT && ui.session.phase != Phase.EVENT
+        if (engine.phase != Phase.EVENT && ui.session.phase == Phase.EVENT) stopAlert()
         if (event) {
             stopInput()
             ui = ui.copy(suggestion = null)
@@ -194,8 +215,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 VibrationEffect.createOneShot(400, VibrationEffect.DEFAULT_AMPLITUDE)
             )
         }
-        if (ui.settings.sound) runCatching {
-            app.getSystemService(AudioManager::class.java)?.playSoundEffect(AudioManager.FX_KEY_CLICK, 1f)
+        if (ui.settings.sound) playAlert()
+    }
+
+    private fun stopAlert() {
+        stopAlertJob?.cancel()
+        runCatching { alert?.stop() }
+        alert = null
+    }
+
+    fun playAlert() {
+        if (!visible || ui.active) return
+        stopAlert()
+        if (ui.error == R.string.sound_error) ui = ui.copy(error = null)
+        val app = getApplication<Application>()
+        val audio = app.getSystemService(AudioManager::class.java)
+        runCatching {
+            check(audio?.ringerMode == AudioManager.RINGER_MODE_NORMAL &&
+                audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION) > 0)
+            val type = RingtoneManager.TYPE_NOTIFICATION
+            checkNotNull(RingtoneManager.getActualDefaultRingtoneUri(app, type))
+            alert = checkNotNull(RingtoneManager.getRingtone(app, RingtoneManager.getDefaultUri(type)))
+            alert?.play()
+            stopAlertJob = viewModelScope.launch {
+                delay(1800)
+                stopAlert()
+            }
+        }.onFailure {
+            ui = ui.copy(error = R.string.sound_error)
         }
     }
+
+    override fun onCleared() = stopAlert()
 }

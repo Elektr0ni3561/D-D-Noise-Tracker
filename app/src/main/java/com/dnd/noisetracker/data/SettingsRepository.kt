@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.dnd.noisetracker.domain.AppSettings
+import com.dnd.noisetracker.domain.Palette
 import com.dnd.noisetracker.domain.ScoringMode
 import kotlinx.coroutines.flow.first
 
@@ -18,6 +19,8 @@ class SettingsRepository(context: Context) {
     private val vibration = booleanPreferencesKey("vibration")
     private val sound = booleanPreferencesKey("sound")
     private val awake = booleanPreferencesKey("keepAwake")
+    private val hold = booleanPreferencesKey("holdPause")
+    private val palette = stringPreferencesKey("palette")
 
     suspend fun load(): AppSettings {
         val p = store.data.first()
@@ -29,7 +32,9 @@ class SettingsRepository(context: Context) {
             if (p[bursts] == true) ScoringMode.BURSTS else ScoringMode.CONTINUOUS,
             p[vibration] ?: defaults.vibration,
             p[sound] ?: defaults.sound,
-            p[awake] ?: defaults.keepAwake
+            p[awake] ?: defaults.keepAwake,
+            p[hold] ?: defaults.holdPause,
+            Palette.entries.firstOrNull { it.name == p[palette] } ?: defaults.palette
         )
     }
 
@@ -42,6 +47,8 @@ class SettingsRepository(context: Context) {
             it[vibration] = value.vibration
             it[sound] = value.sound
             it[awake] = value.keepAwake
+            it[hold] = value.holdPause
+            it[palette] = value.palette.name
         }
     }
 }

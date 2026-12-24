@@ -2,6 +2,7 @@ package com.dnd.noisetracker.domain
 
 enum class ScoringMode { CONTINUOUS, BURSTS }
 enum class Phase { IDLE, RUNNING, PAUSED, EVENT }
+enum class Palette { GOLD, ICE, AMETHYST }
 
 data class AppSettings(
     val threshold: Int = 65,
@@ -10,7 +11,9 @@ data class AppSettings(
     val mode: ScoringMode = ScoringMode.CONTINUOUS,
     val vibration: Boolean = true,
     val sound: Boolean = false,
-    val keepAwake: Boolean = true
+    val keepAwake: Boolean = true,
+    val holdPause: Boolean = false,
+    val palette: Palette = Palette.GOLD
 ) {
     init {
         require(threshold in 0..100 && seconds in 1..60 && goal in 1..100)
@@ -82,6 +85,11 @@ class NoiseEngine(private val clock: () -> Long) {
             phase = Phase.EVENT
             awardedAt = null
             pausedAt = null
+        } else if (phase == Phase.EVENT) {
+            phase = Phase.PAUSED
+            pausedAt = clock()
+            armed = true
+            quietSince = null
         }
     }
 

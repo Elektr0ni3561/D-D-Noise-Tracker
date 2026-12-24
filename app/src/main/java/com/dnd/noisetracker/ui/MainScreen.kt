@@ -1,183 +1,290 @@
 package com.dnd.noisetracker.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dnd.noisetracker.BuildConfig
 import com.dnd.noisetracker.R
-import com.dnd.noisetracker.domain.Phase
+import com.dnd.noisetracker.domain.*
 import kotlin.math.roundToInt
 
-private val gold = Color(0xFFE9C486)
-private val safe = Color(0xFF79D5A5)
-private val danger = Color(0xFFFF766C)
-private val track = Color(0xFF494441)
-private val palette = darkColorScheme(
-    primary = gold, onPrimary = Color(0xFF382408), secondary = Color(0xFFD7A574),
-    background = Color(0xFF111215), surface = Color(0xFF1D1F23),
-    surfaceContainer = Color(0xFF252629), error = danger, outline = Color(0xFF957952)
-)
+private val safe = Color(0xFF75D6A4)
+private val danger = Color(0xFFFF6868)
 
-@Composable
-private fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-    }
-}
-
-@Composable
-private fun Meters(ui: UiState) {
-    val session = ui.session
-    val goal = ui.settings.goal
-    val event = session.phase == Phase.EVENT
-    val threshold = ui.settings.threshold
-    val color by animateColorAsState(if (ui.active && ui.level >= threshold) danger else safe)
-    val amplitude by animateFloatAsState(ui.level / 100f, tween(115))
-    Panel {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.noise), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.limit, threshold), color = gold)
-        }
-        Text(ui.level.toString(), fontSize = 58.sp, lineHeight = 64.sp, color = color)
-        Canvas(Modifier.fillMaxWidth().height(24.dp)) {
-            val top = Offset(0f, size.height / 4)
-            drawRect(track, top, Size(size.width, size.height / 2))
-            drawRect(color, top, Size(size.width * amplitude, size.height / 2))
-            val x = size.width * threshold / 100
-            drawLine(gold, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
-        }
-        Text(stringResource(when {
-            ui.simulation -> R.string.simulate
-            ui.active -> R.string.mic_on
-            session.phase == Phase.PAUSED -> R.string.paused
-            else -> R.string.mic_off
-        }), style = MaterialTheme.typography.bodyMedium)
-    }
-    Panel {
-        Text(stringResource(R.string.danger), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.score, session.points, goal), color = if (event) danger else gold,
-            fontSize = 38.sp, lineHeight = 44.sp)
-        val columns = if (goal <= 12) goal else 10
-        val rows = (goal + columns - 1) / columns
-        Canvas(Modifier.fillMaxWidth().height((rows * 12).dp)) {
-            val width = size.width / columns
-            val height = size.height / rows
-            repeat(goal) { i ->
-                drawRect(if (i >= session.points) track else if (event) danger else gold,
-                    Offset(width * (i % columns), height * (i / columns)),
-                    Size(width - 3.dp.toPx(), height - 3.dp.toPx()))
-            }
-        }
-        AnimatedVisibility(event, enter = fadeIn() + expandVertically()) {
-            Text(stringResource(R.string.event), Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
-                color = danger, style = MaterialTheme.typography.headlineSmall)
-        }
-        if (!event) {
-            Text(if (session.remainingMs > 0) stringResource(R.string.timer, session.remainingMs / 1000.0)
-                else stringResource(R.string.ready))
-            LinearProgressIndicator(progress = { 1f - session.remainingMs / (ui.settings.seconds * 1000f) },
-                modifier = Modifier.fillMaxWidth(), trackColor = track)
-        }
-    }
+internal fun Palette.accent() = when (this) {
+    Palette.GOLD -> Color(0xFFEAC183)
+    Palette.ICE -> Color(0xFF83D7FF)
+    Palette.AMETHYST -> Color(0xFFCAA1FF)
 }
 
 @Composable
 fun MainScreen(ui: UiState, model: MainViewModel, begin: (Boolean) -> Unit, permissions: () -> Unit) {
-    MaterialTheme(colorScheme = palette) {
-        Surface(Modifier.fillMaxSize(), color = palette.background) {
-            if (!ui.ready) {
-                Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                return@Surface
-            }
-            val scroll = rememberScrollState()
-            LaunchedEffect(ui.session.phase, ui.error) {
-                if (ui.session.phase == Phase.EVENT || ui.error != null) scroll.animateScrollTo(0)
-            }
-            Column(Modifier.safeDrawingPadding().verticalScroll(scroll)
-                .padding(16.dp).widthIn(max = 600.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.app_name), color = gold, fontFamily = FontFamily.Serif,
-                    style = MaterialTheme.typography.headlineSmall)
-                ui.error?.let {
-                    Text(stringResource(it), color = danger)
-                    if (it == R.string.permission_error)
-                        TextButton(onClick = permissions) { Text(stringResource(R.string.permissions)) }
+    val accent = ui.settings.palette.accent()
+    val background = lerp(Color(0xFF09090D), accent, .035f)
+    val scheme = darkColorScheme(primary = accent, onPrimary = background, background = background,
+        surface = lerp(background, accent, .06f), secondary = accent, error = danger)
+    var menu by rememberSaveable { mutableStateOf(false) }
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    val phase = ui.session.phase
+    LaunchedEffect(phase) {
+        if (phase == Phase.EVENT) {
+            menu = false
+            confirm = false
+        }
+    }
+    BackHandler(menu) { menu = false }
+    MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(LocalContentColor provides scheme.onBackground) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+            lerp(background, accent, .065f), background, background
+        ))).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+            if (!ui.ready) CircularProgressIndicator()
+            else if (menu) {
+                Column(Modifier.widthIn(max = 540.dp).fillMaxSize().padding(horizontal = 20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.settings), Modifier.weight(1f), color = accent,
+                            style = MaterialTheme.typography.headlineSmall)
+                        TextButton({ menu = false }) { Text(stringResource(R.string.back)) }
+                    }
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton({ menu = false; begin(true) }, Modifier.fillMaxWidth(),
+                            enabled = phase != Phase.EVENT) { Text(stringResource(R.string.calibrate)) }
+                        SettingsControls(ui, model::playAlert, model::configure)
+                        if (BuildConfig.DEBUG) Toggle(R.string.simulate, ui.simulation, model::simulation)
+                    }
                 }
-                Meters(ui)
-                val phase = ui.session.phase
-                if (ui.calibrationMs != null) {
-                    Text(stringResource(R.string.measuring, ui.calibrationMs / 1000.0), color = gold)
-                    LinearProgressIndicator(progress = { 1 - ui.calibrationMs / 5000f }, Modifier.fillMaxWidth())
-                    OutlinedButton(model::pause) { Text(stringResource(R.string.cancel)) }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (phase != Phase.EVENT) {
-                            Button({ if (ui.active) model.pause() else begin(false) },
-                                Modifier.weight(1.4f).heightIn(min = 52.dp)) {
-                                Text(stringResource(when (phase) {
-                                    Phase.RUNNING -> R.string.pause
-                                    Phase.PAUSED -> R.string.resume
-                                    else -> R.string.start
-                                }))
+            } else {
+                Column(Modifier.widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val resetLabel = stringResource(R.string.reset)
+                        IconButton({ confirm = true }, enabled = ui.calibrationMs == null) {
+                            Text("↺", Modifier.clearAndSetSemantics {
+                                contentDescription = resetLabel
+                            }, color = accent, fontSize = 30.sp)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Box(Modifier.size(8.dp).background(if (ui.active) safe else accent, CircleShape))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(when {
+                            ui.simulation -> R.string.sim_short
+                            ui.active -> R.string.mic_on
+                            phase == Phase.PAUSED -> R.string.pause
+                            else -> R.string.mic_off
+                        }), style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.weight(1f))
+                        val settingsLabel = stringResource(R.string.settings)
+                        IconButton({ model.releaseHold(false); menu = true }, enabled = ui.calibrationMs == null) {
+                            Canvas(Modifier.size(25.dp).semantics { contentDescription = settingsLabel }) {
+                                repeat(3) { i ->
+                                    val y = size.height * (.18f + i * .32f)
+                                    drawLine(accent, Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
+                                    drawCircle(accent, 3.5.dp.toPx(), Offset(size.width *
+                                        if (i == 1) .7f else .3f, y))
+                                }
                             }
                         }
-                        OutlinedButton(model::reset, Modifier.weight(1f).heightIn(min = 52.dp)) {
-                            Text(stringResource(R.string.reset))
-                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton({ model.adjust(-1) }, Modifier.weight(1f), enabled = ui.session.points > 0) {
-                            Text(stringResource(R.string.minus))
-                        }
-                        OutlinedButton({ model.adjust(1) }, Modifier.weight(1f), enabled = ui.session.points < ui.settings.goal) {
-                            Text(stringResource(R.string.plus))
-                        }
+                    val scroll = rememberScrollState()
+                    LaunchedEffect(phase, ui.error) {
+                        if (phase == Phase.EVENT && ui.error == null) scroll.animateScrollTo(scroll.maxValue)
+                        else if (ui.error != null) scroll.animateScrollTo(0)
                     }
-                    if (phase != Phase.EVENT)
-                        TextButton({ begin(true) }) { Text(stringResource(R.string.calibrate)) }
-                    ui.suggestion?.let { suggested ->
-                        var edit by rememberSaveable { mutableStateOf(false) }
-                        val apply: (Int) -> Unit = { model.configure(ui.settings.copy(threshold = it)) }
-                        Panel {
-                            Text(stringResource(R.string.suggestion, suggested))
-                            Row {
-                                TextButton({ apply(suggested) }) { Text(stringResource(R.string.apply)) }
-                                TextButton({ edit = true }) { Text(stringResource(R.string.change)) }
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly) {
+                        Volume(ui)
+                        ui.error?.let {
+                            Text(stringResource(it), color = danger)
+                            if (it == R.string.permission_error)
+                                TextButton(permissions) { Text(stringResource(R.string.permissions)) }
+                        }
+                        Points(ui)
+                        if (ui.calibrationMs != null) {
+                            Text(stringResource(R.string.measuring, ui.calibrationMs / 1000.0), color = accent)
+                            LinearProgressIndicator({ 1 - ui.calibrationMs / 5000f }, Modifier.fillMaxWidth())
+                        } else {
+                            if (BuildConfig.DEBUG && ui.simulation && phase != Phase.EVENT) {
+                                val label = stringResource(R.string.sim_level)
+                                Slider(ui.simulatedLevel.toFloat(), { model.simulate(it.roundToInt()) },
+                                    Modifier.semantics { contentDescription = label }, valueRange = 0f..100f)
+                            }
+                            ui.suggestion?.let { suggested ->
+                                var edit by rememberSaveable { mutableStateOf(false) }
+                                val apply: (Int) -> Unit = { model.configure(ui.settings.copy(threshold = it)) }
+                                Text(stringResource(R.string.suggestion, suggested))
+                                Row {
+                                    TextButton({ apply(suggested) }) { Text(stringResource(R.string.apply)) }
+                                    TextButton({ edit = true }) { Text(stringResource(R.string.change)) }
+                                }
+                                if (edit) NumberDialog(stringResource(R.string.threshold), suggested, 0..100,
+                                    { edit = false }, apply)
                             }
                         }
-                        if (edit) NumberDialog(stringResource(R.string.threshold), suggested, 0..100,
-                            { edit = false }, apply)
                     }
-                    if (BuildConfig.DEBUG) Panel {
-                        Toggle(R.string.simulate, ui.simulation, model::simulation)
-                        if (ui.simulation) {
-                            val label = stringResource(R.string.sim_level)
-                            Text("$label: ${ui.simulatedLevel}")
-                            Slider(ui.simulatedLevel.toFloat(), { model.simulate(it.roundToInt()) },
-                                Modifier.semantics { contentDescription = label }, valueRange = 0f..100f)
-                        }
-                    }
-                    Panel { SettingsControls(ui.settings, model::configure) }
+                    if (ui.calibrationMs != null) {
+                        OutlinedButton(model::pause) { Text(stringResource(R.string.cancel)) }
+                    } else SessionButtons(ui, model) { begin(false) }
                 }
             }
+        }
+        }
+        if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.reset_question)) },
+            confirmButton = { TextButton({ confirm = false; model.reset() }) { Text(stringResource(R.string.reset)) } },
+            dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.cancel)) } })
+    }
+}
+
+@Composable
+private fun Volume(ui: UiState) {
+    val accent = MaterialTheme.colorScheme.primary
+    val threshold = ui.settings.threshold
+    val color by animateColorAsState(if (ui.active && ui.level >= threshold) danger else safe)
+    val volume by animateFloatAsState(ui.level / 100f, tween(115))
+    val label = stringResource(R.string.noise)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(ui.level.toString(), Modifier.semantics { contentDescription = label },
+            fontSize = 80.sp, lineHeight = 88.sp, fontWeight = FontWeight.Bold,
+            color = if (ui.active) color else accent)
+        Canvas(Modifier.fillMaxWidth().height(64.dp)) {
+            val step = size.width / 25
+            val gap = step * .22f
+            repeat(25) { i ->
+                val origin = Offset(i * step + gap / 2, size.height * .15f)
+                val bar = Size(step - gap, size.height * .7f)
+                drawRoundRect(accent.copy(alpha = .14f), origin, bar, CornerRadius(gap))
+                val fraction = (volume * 25 - i).coerceIn(0f, 1f)
+                if (fraction > 0) drawRoundRect(color, origin, Size(bar.width * fraction, bar.height), CornerRadius(gap))
+            }
+            val x = size.width * threshold / 100
+            drawLine(accent, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
+        }
+        Text(stringResource(R.string.limit, threshold), color = accent)
+    }
+}
+
+private fun DrawScope.skull(origin: Offset, unit: Float, color: Color, cutout: Color) {
+    fun at(x: Float, y: Float) = origin + Offset(x * unit, y * unit)
+    drawRoundRect(color, at(.06f,.06f), Size(unit * .88f, unit * .72f), CornerRadius(unit * .33f))
+    drawRoundRect(color, at(.24f,.62f), Size(unit * .52f, unit * .34f), CornerRadius(unit * .08f))
+    for (x in listOf(.32f,.68f)) {
+        rotate(if (x < .5f) 20f else -20f, at(x,.5f)) {
+            drawOval(cutout, at(x - .13f,.4f), Size(unit * .26f, unit * .21f))
+        }
+    }
+    drawCircle(cutout, unit * .058f, at(.5f,.69f))
+    for (x in listOf(.415f,.585f)) drawLine(cutout, at(x,.82f), at(x,.97f), unit * .045f)
+}
+
+@Composable
+private fun Points(ui: UiState) {
+    val accent = MaterialTheme.colorScheme.primary
+    val background = MaterialTheme.colorScheme.background
+    val goal = ui.settings.goal
+    val score = ui.session.points
+    val cols = minOf(goal, 10)
+    val rows = (goal + cols - 1) / cols
+    val label = stringResource(R.string.danger)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(Modifier.fillMaxWidth().height((rows * when {
+            goal <= 6 -> 68
+            goal <= 20 -> 40
+            else -> 24
+        }).dp)) {
+            val step = minOf(size.width / cols, size.height / rows)
+            repeat(goal) { i ->
+                val count = minOf(cols, goal - i / cols * cols)
+                val x = (size.width - count * step) / 2 + i % cols * step
+                val tint = if (i >= goal - 2) danger else accent
+                skull(Offset(x, i / cols * step), step, if (i < score) tint else tint.copy(alpha = .28f), background)
+            }
+        }
+        Text(stringResource(R.string.score, score, goal), Modifier.semantics { contentDescription = label },
+            fontSize = 28.sp, lineHeight = 36.sp, color = if (score == goal) danger else accent)
+        AnimatedVisibility(ui.session.phase == Phase.EVENT, enter = fadeIn() + expandVertically()) {
+            Text(stringResource(R.string.event), Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                color = danger, style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}
+
+@Composable
+private fun SessionButtons(ui: UiState, model: MainViewModel, begin: () -> Unit) {
+    val phase = ui.session.phase
+    val remaining = ui.session.remainingMs
+    val hold = ui.settings.holdPause && (phase == Phase.RUNNING || ui.holding)
+    val label = stringResource(when {
+        phase == Phase.EVENT -> R.string.reset
+        hold -> R.string.hold_hint
+        phase == Phase.RUNNING -> R.string.pause
+        phase == Phase.PAUSED -> R.string.resume
+        else -> R.string.start
+    })
+    val action: () -> Unit = when (phase) {
+        Phase.EVENT -> model::reset
+        Phase.RUNNING -> model::pause
+        else -> begin
+    }
+    val accent = MaterialTheme.colorScheme.primary
+    if (remaining > 0) Text(stringResource(R.string.sec_short, remaining / 1000.0), color = accent)
+    else if (hold) Text(label, style = MaterialTheme.typography.labelMedium, color = accent)
+    LinearProgressIndicator({ 1 - remaining / (ui.settings.seconds * 1000f) },
+        Modifier.fillMaxWidth(.56f).padding(vertical = 10.dp), trackColor = accent.copy(alpha = .14f))
+    Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        val minus = stringResource(R.string.minus)
+        val plus = stringResource(R.string.plus)
+        OutlinedButton({ model.adjust(-1) }, Modifier.weight(1f).height(72.dp),
+            enabled = ui.session.points > 0, shape = RoundedCornerShape(22.dp), contentPadding = PaddingValues(0.dp)) {
+            Text("−", Modifier.clearAndSetSemantics { contentDescription = minus }, fontSize = 38.sp)
+        }
+        val gesture = if (hold) Modifier.pointerInput(model) {
+            detectTapGestures(onPress = {
+                model.hold()
+                try {
+                    model.releaseHold(tryAwaitRelease())
+                } finally {
+                    model.releaseHold(false)
+                }
+            })
+        }.semantics { onClick { action(); true } } else Modifier.clickable(onClick = action)
+        Box(Modifier.size(84.dp).background(if (ui.holding) safe else accent, CircleShape)
+            .semantics { contentDescription = label; role = Role.Button }.then(gesture),
+            contentAlignment = Alignment.Center) {
+            Text(when (phase) {
+                Phase.EVENT -> "↺"
+                Phase.RUNNING -> "Ⅱ"
+                else -> "▶"
+            }, Modifier.clearAndSetSemantics {}, color = MaterialTheme.colorScheme.onPrimary,
+                fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        }
+        OutlinedButton({ model.adjust(1) }, Modifier.weight(1f).height(72.dp),
+            enabled = ui.session.points < ui.settings.goal, shape = RoundedCornerShape(22.dp),
+            contentPadding = PaddingValues(0.dp)) {
+            Text("+", Modifier.clearAndSetSemantics { contentDescription = plus }, fontSize = 38.sp)
         }
     }
 }

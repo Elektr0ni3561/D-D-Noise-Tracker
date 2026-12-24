@@ -54,7 +54,7 @@ class NoiseEngineTest {
         assertEquals(1, read(500))
         assertEquals(1, read(4000))
     }
-    @Test fun eventLatchedUntilReset() {
+    @Test fun eventOnlyOnceWhileAtGoal() {
         engine.configure(AppSettings(goal = 1))
         var events = 0
         repeat(5) {
@@ -64,13 +64,25 @@ class NoiseEngineTest {
         }
         assertEquals(1, events)
         engine.adjust(-1)
-        engine.start()
         assertEquals(0, read(30000))
+        assertEquals(Phase.PAUSED, engine.phase)
+        engine.start()
+        assertEquals(1, read(30001))
         assertEquals(Phase.EVENT, engine.phase)
         engine.reset()
         assertEquals(SessionState(), engine.snapshot())
         engine.start()
         assertEquals(1, read(30001))
+    }
+
+    @Test fun correctingManualScoreClearsEvent() {
+        repeat(5) { engine.adjust(1) }
+        engine.adjust(-1)
+        assertEquals(SessionState(Phase.PAUSED, 4), engine.snapshot())
+        engine.adjust(1)
+        assertEquals(Phase.EVENT, engine.phase)
+        engine.configure(AppSettings(goal = 6))
+        assertEquals(SessionState(Phase.PAUSED, 5), engine.snapshot())
     }
     @Test fun resetClearsCooldown() {
         read(0)
