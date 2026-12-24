@@ -35,7 +35,14 @@
     <string name="back">Назад</string>
     <string name="reset_question">Сбросить счёт и остановить игру?</string>
     <string name="sim_short">Симуляция</string>
-    <string name="sec_short">%1$.1f с</string>
+    <string name="debug_mode">Режим Debug</string>
+    <string name="emerald">Изумруд</string>
+    <string name="copper">Медь</string>
+    <string name="moon">Лунное серебро</string>
+    <string name="rose">Роза</string>
+    <string name="turquoise">Бирюза</string>
+    <string name="indigo">Индиго</string>
+    <string name="lime">Лайм</string>
     <string name="awake">Не выключать экран</string>
     <string name="simulate">Симуляция без микрофона</string>
     <string name="sim_level">Тестовая громкость</string>

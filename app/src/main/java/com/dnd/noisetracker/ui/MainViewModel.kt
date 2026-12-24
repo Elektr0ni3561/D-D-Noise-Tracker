@@ -179,6 +179,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun configure(value: AppSettings) {
         if (!ui.ready || ui.calibrationMs != null) return
+        if (!value.debugMode && ui.simulation) simulation(false)
         engine.configure(value)
         writes.trySend(value)
         ui = ui.copy(suggestion = null)
@@ -186,7 +187,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun simulation(enabled: Boolean) {
-        if (!BuildConfig.DEBUG) return
+        if (!BuildConfig.DEBUG || !ui.settings.debugMode) return
         pause()
         ui = ui.copy(simulation = enabled, error = null, suggestion = null)
     }

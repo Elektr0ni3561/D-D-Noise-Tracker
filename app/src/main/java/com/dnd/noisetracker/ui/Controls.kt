@@ -1,6 +1,8 @@
 package com.dnd.noisetracker.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -100,19 +102,44 @@ fun SettingsControls(ui: UiState, preview: () -> Unit, update: (AppSettings) -> 
         Text(stringResource(R.string.sound_error), color = MaterialTheme.colorScheme.error)
     Toggle(R.string.awake, settings.keepAwake) { update(settings.copy(keepAwake = it)) }
     HorizontalDivider()
-    Text(stringResource(R.string.palette), color = MaterialTheme.colorScheme.primary)
-    Palette.entries.forEach { palette ->
-        val selected = palette == settings.palette
-        Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
-            update(settings.copy(palette = palette))
-        }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected, null)
-            Spacer(Modifier.width(12.dp))
-            Text(stringResource(when (palette) {
-                Palette.GOLD -> R.string.gold
-                Palette.ICE -> R.string.ice
-                Palette.AMETHYST -> R.string.amethyst
-            }), color = palette.accent())
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton({ expanded = true }, Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.palette), Modifier.weight(1f))
+            Swatch(settings.palette)
+            Text("  ▾")
         }
+        DropdownMenu(expanded, { expanded = false }, Modifier.heightIn(max = 320.dp)) {
+            Palette.entries.forEach { palette ->
+                DropdownMenuItem(
+                    text = { Swatch(palette) },
+                    trailingIcon = { if (settings.palette == palette) Text("✓") },
+                    onClick = {
+                        expanded = false
+                        update(settings.copy(palette = palette))
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Swatch(palette: Palette) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(18.dp).background(palette.accent(), CircleShape))
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(when (palette) {
+            Palette.GOLD -> R.string.gold
+            Palette.ICE -> R.string.ice
+            Palette.AMETHYST -> R.string.amethyst
+            Palette.EMERALD -> R.string.emerald
+            Palette.COPPER -> R.string.copper
+            Palette.MOON -> R.string.moon
+            Palette.ROSE -> R.string.rose
+            Palette.TURQUOISE -> R.string.turquoise
+            Palette.INDIGO -> R.string.indigo
+            Palette.LIME -> R.string.lime
+        }))
     }
 }

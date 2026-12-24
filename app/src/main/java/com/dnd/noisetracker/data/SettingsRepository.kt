@@ -21,6 +21,7 @@ class SettingsRepository(context: Context) {
     private val awake = booleanPreferencesKey("keepAwake")
     private val hold = booleanPreferencesKey("holdPause")
     private val palette = stringPreferencesKey("palette")
+    private val debugMode = booleanPreferencesKey("debugMode")
 
     suspend fun load(): AppSettings {
         val p = store.data.first()
@@ -34,7 +35,8 @@ class SettingsRepository(context: Context) {
             p[sound] ?: defaults.sound,
             p[awake] ?: defaults.keepAwake,
             p[hold] ?: defaults.holdPause,
-            Palette.entries.firstOrNull { it.name == p[palette] } ?: defaults.palette
+            Palette.entries.firstOrNull { it.name == p[palette] } ?: defaults.palette,
+            p[debugMode] ?: defaults.debugMode
         )
     }
 
@@ -49,6 +51,7 @@ class SettingsRepository(context: Context) {
             it[awake] = value.keepAwake
             it[hold] = value.holdPause
             it[palette] = value.palette.name
+            it[debugMode] = value.debugMode
         }
     }
 }

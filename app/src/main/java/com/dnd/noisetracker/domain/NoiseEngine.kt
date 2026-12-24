@@ -2,7 +2,7 @@ package com.dnd.noisetracker.domain
 
 enum class ScoringMode { CONTINUOUS, BURSTS }
 enum class Phase { IDLE, RUNNING, PAUSED, EVENT }
-enum class Palette { GOLD, ICE, AMETHYST }
+enum class Palette { GOLD, ICE, AMETHYST, EMERALD, COPPER, MOON, ROSE, TURQUOISE, INDIGO, LIME }
 
 data class AppSettings(
     val threshold: Int = 65,
@@ -13,7 +13,8 @@ data class AppSettings(
     val sound: Boolean = false,
     val keepAwake: Boolean = true,
     val holdPause: Boolean = false,
-    val palette: Palette = Palette.GOLD
+    val palette: Palette = Palette.GOLD,
+    val debugMode: Boolean = false
 ) {
     init {
         require(threshold in 0..100 && seconds in 1..60 && goal in 1..100)

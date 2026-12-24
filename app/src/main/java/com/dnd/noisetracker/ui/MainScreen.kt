@@ -36,6 +36,13 @@ internal fun Palette.accent() = when (this) {
     Palette.GOLD -> Color(0xFFEAC183)
     Palette.ICE -> Color(0xFF83D7FF)
     Palette.AMETHYST -> Color(0xFFCAA1FF)
+    Palette.EMERALD -> Color(0xFF67D99D)
+    Palette.COPPER -> Color(0xFFFF995D)
+    Palette.MOON -> Color(0xFFE0E6F1)
+    Palette.ROSE -> Color(0xFFFF99BC)
+    Palette.TURQUOISE -> Color(0xFF53DFD2)
+    Palette.INDIGO -> Color(0xFF94A2FF)
+    Palette.LIME -> Color(0xFFC6E669)
 }
 
 @Composable
@@ -72,7 +79,14 @@ fun MainScreen(ui: UiState, model: MainViewModel, begin: (Boolean) -> Unit, perm
                         OutlinedButton({ menu = false; begin(true) }, Modifier.fillMaxWidth(),
                             enabled = phase != Phase.EVENT) { Text(stringResource(R.string.calibrate)) }
                         SettingsControls(ui, model::playAlert, model::configure)
-                        if (BuildConfig.DEBUG) Toggle(R.string.simulate, ui.simulation, model::simulation)
+                        if (BuildConfig.DEBUG) {
+                            HorizontalDivider()
+                            Toggle(R.string.debug_mode, ui.settings.debugMode) {
+                                model.configure(ui.settings.copy(debugMode = it))
+                            }
+                            if (ui.settings.debugMode)
+                                Toggle(R.string.simulate, ui.simulation, model::simulation)
+                        }
                     }
                 }
             } else {
@@ -188,8 +202,23 @@ private fun Volume(ui: UiState) {
 
 private fun DrawScope.skull(origin: Offset, unit: Float, color: Color, cutout: Color) {
     fun at(x: Float, y: Float) = origin + Offset(x * unit, y * unit)
-    drawRoundRect(color, at(.06f,.06f), Size(unit * .88f, unit * .72f), CornerRadius(unit * .33f))
-    drawRoundRect(color, at(.24f,.62f), Size(unit * .52f, unit * .34f), CornerRadius(unit * .08f))
+    // A single silhouette keeps the opacity uniform on unearned points.
+    val silhouette = Path().apply {
+        moveTo(.5f, .05f)
+        cubicTo(.19f, .05f, .07f, .22f, .07f, .45f)
+        cubicTo(.07f, .62f, .14f, .69f, .25f, .73f)
+        lineTo(.25f, .87f)
+        quadraticTo(.25f, .94f, .32f, .94f)
+        lineTo(.68f, .94f)
+        quadraticTo(.75f, .94f, .75f, .87f)
+        lineTo(.75f, .73f)
+        cubicTo(.86f, .69f, .93f, .62f, .93f, .45f)
+        cubicTo(.93f, .22f, .81f, .05f, .5f, .05f)
+        close()
+        transform(Matrix().apply { scale(unit, unit) })
+        translate(origin)
+    }
+    drawPath(silhouette, color)
     for (x in listOf(.32f,.68f)) {
         rotate(if (x < .5f) 20f else -20f, at(x,.5f)) {
             drawOval(cutout, at(x - .13f,.4f), Size(unit * .26f, unit * .21f))
@@ -207,9 +236,10 @@ private fun Points(ui: UiState) {
     val score = ui.session.points
     val cols = minOf(goal, 10)
     val rows = (goal + cols - 1) / cols
-    val label = stringResource(R.string.danger)
+    val countText = stringResource(R.string.score, score, goal)
+    val label = "${stringResource(R.string.danger)}: $countText"
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Canvas(Modifier.fillMaxWidth().height((rows * when {
+        Canvas(Modifier.fillMaxWidth().semantics { contentDescription = label }.height((rows * when {
             goal <= 6 -> 68
             goal <= 20 -> 40
             else -> 24
@@ -222,7 +252,7 @@ private fun Points(ui: UiState) {
                 skull(Offset(x, i / cols * step), step, if (i < score) tint else tint.copy(alpha = .28f), background)
             }
         }
-        Text(stringResource(R.string.score, score, goal), Modifier.semantics { contentDescription = label },
+        if (BuildConfig.DEBUG && ui.settings.debugMode) Text(countText, Modifier.clearAndSetSemantics {},
             fontSize = 28.sp, lineHeight = 36.sp, color = if (score == goal) danger else accent)
         AnimatedVisibility(ui.session.phase == Phase.EVENT, enter = fadeIn() + expandVertically()) {
             Text(stringResource(R.string.event), Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
@@ -249,8 +279,7 @@ private fun SessionButtons(ui: UiState, model: MainViewModel, begin: () -> Unit)
         else -> begin
     }
     val accent = MaterialTheme.colorScheme.primary
-    if (remaining > 0) Text(stringResource(R.string.sec_short, remaining / 1000.0), color = accent)
-    else if (hold) Text(label, style = MaterialTheme.typography.labelMedium, color = accent)
+    if (hold) Text(label, style = MaterialTheme.typography.labelMedium, color = accent)
     LinearProgressIndicator({ 1 - remaining / (ui.settings.seconds * 1000f) },
         Modifier.fillMaxWidth(.56f).padding(vertical = 10.dp), trackColor = accent.copy(alpha = .14f))
     Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
